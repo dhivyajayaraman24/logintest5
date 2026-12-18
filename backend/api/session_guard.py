@@ -17,6 +17,7 @@ from api.auth_store import (
     StoreUnavailableError,
     get_default_auth_store,
 )
+from api.auth_telemetry import emit_auth_event, emit_dependency_failure
 
 _DEFAULT_OUTCOME_SIGNING_SECRET = secrets.token_urlsafe(32)
 
@@ -187,6 +188,12 @@ async def read_session_from_request(
             settings.session_idle_seconds,
         )
     except StoreUnavailableError:
+        emit_dependency_failure(request, "redis")
+        emit_auth_event(
+            "auth.session.unavailable",
+            request,
+            labels={"dependency": "redis"},
+        )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="auth_store_unavailable",

@@ -27,6 +27,12 @@ from api.auth_store import (
     TransactionRejectedError,
     new_opaque_value,
 )
+from api.auth_telemetry import (
+    elapsed_ms,
+    emit_auth_event,
+    emit_dependency_failure,
+    start_timer,
+)
 from api.oidc import (
     ALLOWED_AUTH_INTENTS,
     SAFE_LOGIN_OUTCOMES,
@@ -118,6 +124,7 @@ async def start_auth(
     intent: str = "sign_in",
 ) -> Response:
     """Persist a fresh browser-bound transaction before provider redirect."""
+    started_at = start_timer()
     if intent not in ALLOWED_AUTH_INTENTS:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -140,11 +147,43 @@ async def start_auth(
     try:
         await store.create_transaction(transaction)
         redirect_url = build_authorization_url(settings, transaction, intent)
-    except (StoreUnavailableError, OIDCConfigurationError):
+    except StoreUnavailableError:
+        emit_dependency_failure(
+            request,
+            "redis",
+            latency_ms=elapsed_ms(started_at),
+        )
+        emit_auth_event(
+            "auth.start.failed",
+            request,
+            labels={"intent": intent, "outcome": "failed"},
+            latency_ms=elapsed_ms(started_at),
+        )
+        response = _login_redirect("failed")
+        set_browser_binding_cookie(response, browser_binding)
+        return response
+    except OIDCConfigurationError:
+        emit_dependency_failure(
+            request,
+            "provider",
+            latency_ms=elapsed_ms(started_at),
+        )
+        emit_auth_event(
+            "auth.start.failed",
+            request,
+            labels={"intent": intent, "outcome": "failed"},
+            latency_ms=elapsed_ms(started_at),
+        )
         response = _login_redirect("failed")
         set_browser_binding_cookie(response, browser_binding)
         return response
 
+    emit_auth_event(
+        "auth.start.success",
+        request,
+        labels={"intent": intent, "outcome": "success"},
+        latency_ms=elapsed_ms(started_at),
+    )
     response = RedirectResponse(
         redirect_url,
         status_code=status.HTTP_303_SEE_OTHER,
@@ -165,13 +204,29 @@ async def auth_callback(
     error_description: str | None = None,
 ) -> Response:
     """Consume the matching transaction before handling callback data."""
+    started_at = start_timer()
     transaction = await _consume_callback_transaction(request, store, state)
     if transaction is None:
+        emit_auth_event(
+            "auth.callback.invalid_transaction",
+            request,
+            labels={"outcome": "failed"},
+            latency_ms=elapsed_ms(started_at),
+        )
         return _login_redirect("failed")
 
     if error or not code:
+        outcome = map_provider_error(settings, error, error_description)
+        event_name = _callback_event_name(outcome)
+        event_outcome = "incomplete" if outcome == "canceled" else outcome
+        emit_auth_event(
+            event_name,
+            request,
+            labels={"outcome": event_outcome},
+            latency_ms=elapsed_ms(started_at),
+        )
         return _login_redirect(
-            map_provider_error(settings, error, error_description),
+            outcome,
         )
 
     try:
@@ -181,14 +236,43 @@ async def auth_callback(
             identity.issuer,
             identity.subject,
         )
+    except StoreUnavailableError:
+        emit_dependency_failure(
+            request,
+            "redis",
+            latency_ms=elapsed_ms(started_at),
+        )
+        emit_auth_event(
+            "auth.callback.failed",
+            request,
+            labels={"outcome": "failed"},
+            latency_ms=elapsed_ms(started_at),
+        )
+        return _login_redirect("failed")
     except (
         IDTokenValidationError,
         OIDCConfigurationError,
-        StoreUnavailableError,
         TokenExchangeError,
     ):
+        emit_dependency_failure(
+            request,
+            "provider",
+            latency_ms=elapsed_ms(started_at),
+        )
+        emit_auth_event(
+            "auth.callback.failed",
+            request,
+            labels={"outcome": "failed"},
+            latency_ms=elapsed_ms(started_at),
+        )
         return _login_redirect("failed")
 
+    emit_auth_event(
+        "auth.callback.success",
+        request,
+        labels={"outcome": "success"},
+        latency_ms=elapsed_ms(started_at),
+    )
     response = RedirectResponse("/home", status_code=status.HTTP_303_SEE_OTHER)
     set_session_cookie(response, session)
     return response
@@ -205,8 +289,19 @@ async def _consume_callback_transaction(
         return None
     try:
         return await store.consume_transaction(state, browser_binding)
-    except (StoreUnavailableError, TransactionRejectedError):
+    except StoreUnavailableError:
+        emit_dependency_failure(request, "redis")
         return None
+    except TransactionRejectedError:
+        return None
+
+
+def _callback_event_name(outcome: LoginOutcome) -> str:
+    if outcome == "denied":
+        return "auth.callback.denied"
+    if outcome == "canceled":
+        return "auth.callback.incomplete"
+    return "auth.callback.failed"
 
 
 def _login_redirect(outcome: LoginOutcome) -> RedirectResponse:

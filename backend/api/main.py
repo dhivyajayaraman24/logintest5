@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from api.auth_routes import router as auth_router
 from api.auth_store import AuthStore, SessionRecord
+from api.auth_telemetry import auth_telemetry_middleware
 from api.session_guard import (
     get_auth_store,
     read_session_from_request,
@@ -47,6 +48,7 @@ app = FastAPI(
     redoc_url=None,
     openapi_url=None,
 )
+app.middleware("http")(auth_telemetry_middleware)
 app.include_router(auth_router)
 
 

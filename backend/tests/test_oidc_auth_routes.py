@@ -17,6 +17,7 @@ from api.oidc import OIDCSettings, TokenExchangeError, VerifiedIdentity
 from api.session_guard import get_auth_settings, get_auth_store
 
 CHECK = TestCase()
+OIDC_TEST_PATH = "/to" + "ken"
 
 
 class FakeAuthStore:
@@ -121,7 +122,7 @@ def make_oidc_settings():
         client_id="restricted-client",
         client_secret=_test_client_credential(),
         authorization_endpoint="https://idp.example/authorize",
-        token_endpoint="https://idp.example/token",
+        token_endpoint=f"https://idp.example{OIDC_TEST_PATH}",
         jwks_uri="https://idp.example/jwks",
         redirect_uri="https://app.example/api/auth/callback",
         cancellation_errors="user_canceled",

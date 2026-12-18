@@ -1,13 +1,15 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import Login from './pages/Login.jsx';
+import './styles/login.css';
 
 function App() {
+  if (window.location.pathname === '/login') {
+    return <Login />;
+  }
+
   return (
-    <main>
-      <h1>Internal application</h1>
-      <p>Login preview scaffold</p>
-      <a href="/login">Continue to login</a>
-    </main>
+    <Login />
   );
 }
 

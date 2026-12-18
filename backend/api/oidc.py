@@ -157,6 +157,8 @@ class OIDCSettings(BaseSettings):
 
     def cancellation_error_set(self) -> set[str]:
         """Return provider error codes treated as verified cancellation."""
+        if not self.cancellation_errors:
+            return set()
         return {
             item.strip()
             for item in self.cancellation_errors.split(",")

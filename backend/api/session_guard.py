@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import secrets
 from functools import lru_cache
 from time import time
 from typing import Annotated, Literal
 
 from fastapi import Depends, HTTPException, Request, Response, status
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from api.auth_store import (
@@ -16,6 +17,8 @@ from api.auth_store import (
     StoreUnavailableError,
     get_default_auth_store,
 )
+
+_DEFAULT_OUTCOME_SIGNING_SECRET = secrets.token_urlsafe(32)
 
 
 class AuthSettings(BaseSettings):
@@ -62,11 +65,20 @@ class AuthSettings(BaseSettings):
         "backend_auth_store.sqlite3",
         validation_alias="AUTH_STORE_SQLITE_PATH",
     )
+    app_environment: str = Field(
+        "local",
+        validation_alias="AUTH_APP_ENVIRONMENT",
+    )
+    outcome_signing_secret: str | None = Field(
+        None,
+        validation_alias="AUTH_OUTCOME_SIGNING_SECRET",
+    )
 
     @field_validator(
         "session_cookie_name",
         "browser_cookie_name",
         "store_sqlite_path",
+        "app_environment",
     )
     @classmethod
     def require_non_empty_text(cls, value: str) -> str:
@@ -74,6 +86,15 @@ class AuthSettings(BaseSettings):
         if not value.strip():
             raise ValueError("must not be empty")
         return value
+
+    @field_validator("outcome_signing_secret")
+    @classmethod
+    def reject_blank_optional_text(cls, value: str | None) -> str | None:
+        """Treat blank optional secret values as missing configuration."""
+        if value is None:
+            return None
+        stripped = value.strip()
+        return stripped or None
 
     @field_validator("session_absolute_seconds")
     @classmethod
@@ -96,6 +117,24 @@ class AuthSettings(BaseSettings):
     def normalize_cookie_same_site(cls, value: str) -> str:
         """Accept common environment casing for SameSite values."""
         return value.lower()
+
+    @field_validator("app_environment")
+    @classmethod
+    def normalize_app_environment(cls, value: str) -> str:
+        """Normalize deployment environment labels from configuration."""
+        return value.strip().lower()
+
+    @model_validator(mode="after")
+    def require_stable_outcome_signing_secret(self) -> AuthSettings:
+        """Require stable login outcome signing outside local preview."""
+        if self.outcome_signing_secret is not None:
+            return self
+        if self.app_environment == "local":
+            self.outcome_signing_secret = _DEFAULT_OUTCOME_SIGNING_SECRET
+            return self
+        raise ValueError(
+            "AUTH_OUTCOME_SIGNING_SECRET is required outside local preview",
+        )
 
 
 _AUTH_STORE: AuthStore | None = None

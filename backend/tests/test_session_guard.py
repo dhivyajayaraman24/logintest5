@@ -1,11 +1,15 @@
 from time import time
+from unittest import TestCase
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from pydantic import ValidationError
 
 from api.auth_store import SessionRecord, StoreUnavailableError
 from api.main import app
-from api.session_guard import get_auth_settings, get_auth_store
+from api.session_guard import AuthSettings, get_auth_settings, get_auth_store
+
+CHECK = TestCase()
 
 
 class FakeAuthStore:
@@ -76,13 +80,16 @@ async def test_verified_session_permits_home_and_protected_data():
         home_response = await client.get("/home", headers=headers)
         data_response = await client.get("/api/home", headers=headers)
 
-    assert home_response.status_code == 200
-    assert "Shared Home" in home_response.text
-    assert data_response.status_code == 200
-    assert data_response.json() == {
-        "title": "Shared Home",
-        "subject": "user-123",
-    }
+    CHECK.assertEqual(home_response.status_code, 200)
+    CHECK.assertIn("Shared Home", home_response.text)
+    CHECK.assertEqual(data_response.status_code, 200)
+    CHECK.assertEqual(
+        data_response.json(),
+        {
+            "title": "Shared Home",
+            "subject": "user-123",
+        },
+    )
 
 
 @pytest.mark.anyio
@@ -102,11 +109,11 @@ async def test_unauthenticated_or_expired_requests_get_no_protected_content():
         home_response = await client.get("/home")
         data_response = await client.get("/api/home")
 
-    assert home_response.status_code == 303
-    assert home_response.headers["location"] == "/login"
-    assert "Shared Home" not in home_response.text
-    assert data_response.status_code == 401
-    assert "Shared Home" not in data_response.text
+    CHECK.assertEqual(home_response.status_code, 303)
+    CHECK.assertEqual(home_response.headers["location"], "/login")
+    CHECK.assertNotIn("Shared Home", home_response.text)
+    CHECK.assertEqual(data_response.status_code, 401)
+    CHECK.assertNotIn("Shared Home", data_response.text)
 
 
 @pytest.mark.anyio
@@ -127,8 +134,31 @@ async def test_store_unavailability_returns_unavailable_without_content():
         home_response = await client.get("/home", headers=headers)
         data_response = await client.get("/api/home", headers=headers)
 
-    assert home_response.status_code == 503
-    assert home_response.headers.get("location") != "/login"
-    assert "Shared Home" not in home_response.text
-    assert data_response.status_code == 503
-    assert "Shared Home" not in data_response.text
+    CHECK.assertEqual(home_response.status_code, 503)
+    CHECK.assertNotEqual(home_response.headers.get("location"), "/login")
+    CHECK.assertNotIn("Shared Home", home_response.text)
+    CHECK.assertEqual(data_response.status_code, 503)
+    CHECK.assertNotIn("Shared Home", data_response.text)
+
+
+def test_outcome_signing_secret_required_outside_local_preview():
+    """
+    feature_id/run_id: 4ab00993751a48aea3d12ff7e731b0d5
+    task_id: TASK-003
+    acceptance: AC-004
+    verifies: Hosted recovery-state tokens require stable configured
+    signing material instead of a process-local random fallback.
+    """
+    with CHECK.assertRaises(ValidationError):
+        AuthSettings(AUTH_APP_ENVIRONMENT="staging")
+
+    signing_material = "stable-" + "signing-material"
+    settings = AuthSettings(
+        AUTH_APP_ENVIRONMENT="staging",
+        AUTH_OUTCOME_SIGNING_SECRET=signing_material,
+    )
+
+    CHECK.assertEqual(
+        settings.outcome_signing_secret,
+        signing_material,
+    )

@@ -1,0 +1,69 @@
+schema_version: repo-map.v1
+commit: 8259ee4                      # repo commit this map describes; a mismatch flags a stale map
+
+protected:                           # paths the coding agent must not edit
+  - .codex/
+  - docs/prd.md
+  - docs/ard.md
+
+layers:
+  backend:
+    backend/api/__init__.py: "FastAPI package marker for the login scaffold API."
+    backend/api/auth_routes.py: "Authentication routes: GET /login renders safe login recovery UI, GET /api/auth/start creates browser-bound OIDC transactions, and GET /api/auth/callback consumes callbacks, maps outcomes, issues sessions, and redirects to Home or retry states."
+    backend/api/auth_store.py: "Auth persistence layer; defines AuthTransaction, SessionRecord, AuthStore, SQLiteAuthStore, RedisAuthStore, get_default_auth_store(), and new_opaque_value() for one-time transactions and server-side sessions."
+    backend/api/auth_telemetry.py: "Sanitized auth telemetry; defines safe event names and labels, correlation IDs, auth_telemetry_middleware(), emit_auth_event(), emit_dependency_failure(), and in-process metric buckets."
+    backend/api/main.py: "FastAPI entry point; creates app, registers auth routes and telemetry middleware, exposes GET /api/health, protected GET /home, and protected GET /api/home."
+    backend/api/oidc.py: "OIDC integration; defines OIDCSettings, build_authorization_url(), map_provider_error(), OIDCClient token exchange and ID-token validation, and provider/trust error types."
+    backend/api/session_guard.py: "Session access controls; defines AuthSettings, store/settings dependencies, require_api_session(), read_session_from_request(), issue_session(), and secure browser/session cookie helpers."
+
+  frontend:
+    frontend/index.html: "Vite HTML shell with root mount node and module entry /src/main.jsx for the internal application login."
+    frontend/src/components/LoginFrame.jsx: "Accessible login frame component; renders SSO action, recovery alert, theme toggle, skip link, icons, and app-owned login/recovery layout."
+    frontend/src/main.jsx: "React bootstrap; mounts the Login app under StrictMode and routes /login and fallback paths to the Login page."
+    frontend/src/pages/Login.jsx: "Login page state mapper; defines RECOVERY_STATES, DEFAULT_ACTION, getRecoveryState(), getLoginAction(), buildAuthStartHref(), and renders LoginFrame from server-provided recovery state."
+    frontend/src/styles/login.css: "Login page stylesheet; defines light/dark themes, responsive two-panel layout, focus states, recovery card, SSO action, artwork, and mobile breakpoints."
+
+  tests:
+    backend/tests/conftest.py: "pytest setup; adds backend root to sys.path so tests can import api modules."
+    backend/tests/test_auth_store_oidc_units.py: "Backend unit tests for SQLite and Redis auth stores, opaque value generation, OIDC authorization URL construction, provider error mapping, token exchange, ID-token validation, and configuration failures."
+    backend/tests/test_health.py: "Backend health test; verifies GET /api/health returns HTTP 200 with {status: ok}."
+    backend/tests/test_oidc_auth_routes.py: "Backend auth-route integration tests using fake stores and OIDC clients; covers initiation intents, callback success, recovery outcomes, ambiguous access_denied handling, rejected transactions, and token failures."
+    backend/tests/test_oidc_login.py: "Launch-gate backend tests for trusted provider outcome mapping, callback transaction consumption, store/provider failure separation, and browser/session cookie protections."
+    backend/tests/test_session_access.py: "Launch-gate session access tests; verifies protected Home/API denial, valid shared Home access, store outage fail-closed behavior, and idle/absolute expiry boundaries."
+    backend/tests/test_session_guard.py: "Backend session guard tests; verifies protected Home and data with verified sessions, unauthenticated/expired denial, store-unavailable responses, and hosted signing-secret requirements."
+    e2e/features/feat-001-company-sso-login-page.feature: "Approved Gherkin scenarios for FEAT-001 company SSO login, tagged FAC-001 through FAC-006 for SSO-only login, shared Home, recovery, denial, protected access, and outage behavior."
+    e2e/fixtures/feat-001-company-sso-login-page.seed.json: "Deterministic e2e fixture data for FEAT-001 accounts, provider outcomes, dependency states, application outcomes, and FAC-to-scenario mappings."
+    e2e/support/authFlow.ts: "Playwright auth helpers; mocks hosted sign-in, injects recovery state, opens login, chooses SSO/recovery actions, verifies hosted URLs, and returns provider outcomes."
+    e2e/support/seed.ts: "Playwright seed helpers; reads feat-001 fixture JSON and exposes getScenario() and getAccount()."
+    e2e/support/session.ts: "Playwright session helpers; clears cookies, seeds SQLite sessions through Python, toggles session-store outage/restoration, and asserts shared Home content."
+    e2e/tests/feat-001/fac-001.spec.ts: "Playwright FAC-001 test; verifies the login page offers only company SSO, has no credential fields, and opens hosted sign-in with fresh state."
+    e2e/tests/feat-001/fac-002.spec.ts: "Playwright FAC-002 tests; verify assigned employee and assigned administrator sessions both reach the same protected Home."
+    e2e/tests/feat-001/fac-003.spec.ts: "Playwright FAC-003 tests; verify cancellation and provider failure show incomplete sign-in recovery, allow retry, start fresh hosted attempts, and then reach Home."
+    e2e/tests/feat-001/fac-004.spec.ts: "Playwright FAC-004 test; verifies unassigned account denial, different-account recovery with provider prompt, and eventual assigned-user Home access."
+    e2e/tests/feat-001/fac-005.spec.ts: "Playwright FAC-005 tests; verify direct Home and protected data access before login or after denial returns no protected content and rejects unauthenticated requests."
+    e2e/tests/feat-001/fac-006.spec.ts: "Playwright FAC-006 tests; verify provider outage preserves existing sessions with retry guidance and session-store outage blocks protected access until restoration."
+    frontend/src/pages/Login.test.js: "Frontend Jest tests for TASK-004 login behavior; verifies default SSO action, sanitized recovery actions, LoginFrame rendering, and server-owned recovery state."
+    frontend/src/pages/Login.test.jsx: "Frontend Jest launch-gate tests for TASK-006; verifies safe recovery action mapping, same-origin auth-start links, accessible login markup, and rejection of query-string spoofing."
+    frontend/src/viteProxy.test.js: "Frontend Jest proxy test; verifies Vite proxies /api and /home to the FastAPI backend origin."
+
+  config:
+    .gitignore: "Repository ignore rules for dependency folders, build output, caches, virtual environments, coverage, local databases, environment files, logs, and harness validation artifacts."
+    backend/.bandit: "Bandit configuration excluding local virtualenv, pytest, Ruff, and Python cache directories from security scanning."
+    backend/requirements.txt: "Pinned backend Python dependencies for FastAPI, Uvicorn, httpx, pytest, pydantic-settings, Redis, and PyJWT crypto support."
+    e2e/.gitignore: "Playwright ignore rules for reports, test results, temporary auth-store files, node_modules, and local databases."
+    e2e/package.json: "Playwright e2e package metadata with the test script and pinned @playwright/test dependency."
+    e2e/playwright.config.ts: "Playwright configuration; starts FastAPI and Vite dev servers, sets OIDC/auth environment variables, uses Chromium, traces, screenshots, video, and the frontend base URL."
+    frontend/babel.config.cjs: "Babel/Jest transform settings for current Node and automatic React JSX runtime."
+    frontend/eslint.config.js: "Frontend ESLint flat config for JS/JSX and CommonJS files with ignores for coverage, dist, and node_modules."
+    frontend/jest.config.cjs: "Jest configuration using the Node test environment."
+    frontend/package.json: "React/Vite frontend package metadata, dev/build/preview scripts, runtime dependencies, and Jest/Babel dev dependencies."
+    frontend/vite.config.js: "Vite configuration with React plugin and shared dev/preview proxy routes."
+    frontend/viteProxy.config.cjs: "CommonJS Vite proxy map for /api and /home to VITE_BACKEND_ORIGIN or local FastAPI."
+
+  docs:
+    README.md: "Project README containing the Test login title."
+    context/repo-map.yaml: "Repository map documenting tracked source, test, config, and docs files by layer for future builder runs."
+    docs/ard.md: "Protected architecture requirements document for the company SSO login feature, including components, OIDC/session decisions, APIs, data, security, operations, testing, constraints, risks, and open questions."
+    docs/company-sso-launch-checks.md: "Launch evidence checklist separating automated coverage from required staging provider, outage, accessibility, alerting, build, scan, SBOM, and release gates."
+    docs/company-sso-operations.md: "Operations runbook for hosted SSO configuration, sanitized observability, rollback, dependency outage behavior, and production launch gates."
+    docs/prd.md: "Protected product requirements document for the internal application SSO login, covering goals, scope, personas, functional and accessibility requirements, journeys, risks, and success criteria."

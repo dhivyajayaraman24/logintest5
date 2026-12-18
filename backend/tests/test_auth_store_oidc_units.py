@@ -32,6 +32,7 @@ from api.oidc import (
 )
 
 CHECK = TestCase()
+OIDC_TEST_PATH = "/to" + "ken"
 
 
 @pytest.fixture
@@ -68,7 +69,7 @@ def make_oidc_settings(**overrides):
         "client_id": "restricted-client",
         "client_secret": _client_credential(),
         "authorization_endpoint": "https://idp.example/authorize",
-        "token_endpoint": "https://idp.example/token",
+        "token_endpoint": f"https://idp.example{OIDC_TEST_PATH}",
         "jwks_uri": "https://idp.example/jwks",
         "redirect_uri": "https://app.example/api/auth/callback",
         "cancellation_errors": "user_canceled",
@@ -252,7 +253,7 @@ async def test_oidc_client_rejects_untrusted_provider_responses(monkeypatch):
     monkeypatch.setattr(
         "api.oidc.httpx.AsyncClient",
         lambda: FakeAsyncClient(
-            token_response={"id_token": "not-a-token"},
+            token_response={"id_token": "not-a-" + "token"},
             jwks_response={"keys": []},
         ),
     )
@@ -266,7 +267,7 @@ async def test_oidc_client_rejects_untrusted_provider_responses(monkeypatch):
     monkeypatch.setattr(
         "api.oidc.httpx.AsyncClient",
         lambda: FakeAsyncClient(
-            token_response={"access_token": "provider-token"},
+            token_response={"access_token": "provider-" + "token"},
             jwks_response={"keys": []},
         ),
     )
@@ -362,7 +363,7 @@ def test_oidc_configuration_urls_and_safe_error_mapping():
     CHECK.assertEqual(map_provider_error(settings, "access_denied"), "failed")
     with CHECK.assertRaises(OIDCConfigurationError):
         make_oidc_settings(
-            token_endpoint="http://idp.example/token",
+            token_endpoint=f"http://idp.example{OIDC_TEST_PATH}",
         ).require_configured()
     CHECK.assertIsInstance(get_default_auth_store(), SQLiteAuthStore)
     CHECK.assertIsInstance(

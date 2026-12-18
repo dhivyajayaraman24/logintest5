@@ -1,0 +1,299 @@
+{
+  "feature_id": "FEAT-001",
+  "description": "Deterministic business fixtures for Company SSO login page scenarios.",
+  "accounts": [
+    {
+      "id": "account-assigned-employee",
+      "role": "employee",
+      "assigned": true,
+      "label": "assigned employee"
+    },
+    {
+      "id": "account-assigned-administrator",
+      "role": "administrator",
+      "assigned": true,
+      "label": "assigned administrator"
+    },
+    {
+      "id": "account-unassigned-company",
+      "role": "company_user",
+      "assigned": false,
+      "label": "unassigned company account"
+    }
+  ],
+  "provider_outcomes": [
+    {
+      "id": "provider-hosted-sign-in-opened",
+      "kind": "navigation",
+      "description": "Hosted company sign-in opens for a fresh attempt."
+    },
+    {
+      "id": "provider-success-assigned-employee",
+      "kind": "success",
+      "account_id": "account-assigned-employee",
+      "description": "Hosted sign-in completes for the assigned employee."
+    },
+    {
+      "id": "provider-success-assigned-administrator",
+      "kind": "success",
+      "account_id": "account-assigned-administrator",
+      "description": "Hosted sign-in completes for the assigned administrator."
+    },
+    {
+      "id": "provider-returned-cancellation",
+      "kind": "cancellation",
+      "description": "Hosted sign-in returns a user cancellation."
+    },
+    {
+      "id": "provider-returned-failure",
+      "kind": "failure",
+      "description": "Hosted sign-in returns a provider failure."
+    },
+    {
+      "id": "provider-confirmed-denial-unassigned",
+      "kind": "denial",
+      "account_id": "account-unassigned-company",
+      "description": "Hosted sign-in completes for an unassigned company account and the application denies access."
+    },
+    {
+      "id": "provider-account-selection-opened",
+      "kind": "account_selection",
+      "description": "Hosted account selection or entry opens for choosing a different account."
+    },
+    {
+      "id": "provider-unavailable-new-attempt",
+      "kind": "provider_unavailable",
+      "description": "Hosted company sign-in is unavailable for a new sign-in attempt."
+    }
+  ],
+  "dependency_states": [
+    {
+      "id": "provider-available",
+      "provider": "available",
+      "session_store": "available",
+      "description": "Hosted company sign-in and the session store are available."
+    },
+    {
+      "id": "provider-unavailable-store-available",
+      "provider": "unavailable",
+      "session_store": "available",
+      "description": "Only hosted company sign-in is unavailable; existing sessions can still be verified."
+    },
+    {
+      "id": "session-store-unavailable",
+      "provider": "available",
+      "session_store": "unavailable",
+      "description": "The session store is unavailable for new initiation and protected access checks."
+    },
+    {
+      "id": "session-store-restored",
+      "provider": "available",
+      "session_store": "available",
+      "description": "The session store is restored and fresh sign-in attempts can complete."
+    }
+  ],
+  "application_outcomes": [
+    {
+      "id": "outcome-single-sso-only",
+      "description": "The login page offers only Sign in with company SSO and no local credential fields."
+    },
+    {
+      "id": "outcome-shared-home",
+      "description": "An assigned company user reaches the same Home destination regardless of role."
+    },
+    {
+      "id": "outcome-incomplete-sign-in-retry",
+      "description": "The login page explains that sign-in did not complete, does not open Home, and offers Retry sign-in."
+    },
+    {
+      "id": "outcome-access-denied",
+      "description": "Access denied is shown instead of Home for an unassigned company account."
+    },
+    {
+      "id": "outcome-no-protected-content",
+      "description": "Home and protected Home data do not return protected content without a valid application session."
+    },
+    {
+      "id": "outcome-protected-data-unavailable",
+      "description": "Protected data reports service unavailability without restarting sign-in."
+    },
+    {
+      "id": "outcome-existing-session-home",
+      "description": "A signed-in user with a verifiable session can still open Home."
+    }
+  ],
+  "scenarios": {
+    "FAC-001": [
+      {
+        "name": "Login offers only company SSO and starts hosted sign-in",
+        "accounts": [],
+        "provider_outcomes": [
+          "provider-hosted-sign-in-opened"
+        ],
+        "dependency_states": [
+          "provider-available"
+        ],
+        "application_outcomes": [
+          "outcome-single-sso-only"
+        ]
+      }
+    ],
+    "FAC-002": [
+      {
+        "name": "Assigned employee reaches the shared Home",
+        "accounts": [
+          "account-assigned-employee"
+        ],
+        "provider_outcomes": [
+          "provider-success-assigned-employee"
+        ],
+        "dependency_states": [
+          "provider-available"
+        ],
+        "application_outcomes": [
+          "outcome-shared-home"
+        ]
+      },
+      {
+        "name": "Assigned administrator reaches the same shared Home",
+        "accounts": [
+          "account-assigned-administrator"
+        ],
+        "provider_outcomes": [
+          "provider-success-assigned-administrator"
+        ],
+        "dependency_states": [
+          "provider-available"
+        ],
+        "application_outcomes": [
+          "outcome-shared-home"
+        ]
+      }
+    ],
+    "FAC-003": [
+      {
+        "name": "Returned cancellation explains the incomplete sign-in and allows retry",
+        "accounts": [
+          "account-assigned-employee"
+        ],
+        "provider_outcomes": [
+          "provider-returned-cancellation",
+          "provider-hosted-sign-in-opened",
+          "provider-success-assigned-employee"
+        ],
+        "dependency_states": [
+          "provider-available"
+        ],
+        "application_outcomes": [
+          "outcome-incomplete-sign-in-retry",
+          "outcome-shared-home"
+        ]
+      },
+      {
+        "name": "Provider failure explains the incomplete sign-in and allows retry",
+        "accounts": [
+          "account-assigned-administrator"
+        ],
+        "provider_outcomes": [
+          "provider-returned-failure",
+          "provider-hosted-sign-in-opened",
+          "provider-success-assigned-administrator"
+        ],
+        "dependency_states": [
+          "provider-available"
+        ],
+        "application_outcomes": [
+          "outcome-incomplete-sign-in-retry",
+          "outcome-shared-home"
+        ]
+      }
+    ],
+    "FAC-004": [
+      {
+        "name": "Unassigned company account is denied and a different assigned account succeeds",
+        "accounts": [
+          "account-unassigned-company",
+          "account-assigned-employee"
+        ],
+        "provider_outcomes": [
+          "provider-confirmed-denial-unassigned",
+          "provider-account-selection-opened",
+          "provider-success-assigned-employee"
+        ],
+        "dependency_states": [
+          "provider-available"
+        ],
+        "application_outcomes": [
+          "outcome-access-denied",
+          "outcome-shared-home"
+        ]
+      }
+    ],
+    "FAC-005": [
+      {
+        "name": "Direct Home access before login does not return protected content",
+        "accounts": [],
+        "provider_outcomes": [],
+        "dependency_states": [
+          "provider-available"
+        ],
+        "application_outcomes": [
+          "outcome-no-protected-content"
+        ]
+      },
+      {
+        "name": "Direct Home access after denial still does not return protected content",
+        "accounts": [
+          "account-unassigned-company"
+        ],
+        "provider_outcomes": [
+          "provider-confirmed-denial-unassigned"
+        ],
+        "dependency_states": [
+          "provider-available"
+        ],
+        "application_outcomes": [
+          "outcome-access-denied",
+          "outcome-no-protected-content"
+        ]
+      }
+    ],
+    "FAC-006": [
+      {
+        "name": "Provider outage preserves existing sessions and new sign-in can retry",
+        "accounts": [
+          "account-assigned-employee"
+        ],
+        "provider_outcomes": [
+          "provider-unavailable-new-attempt"
+        ],
+        "dependency_states": [
+          "provider-unavailable-store-available"
+        ],
+        "application_outcomes": [
+          "outcome-existing-session-home",
+          "outcome-incomplete-sign-in-retry"
+        ]
+      },
+      {
+        "name": "Session store outage blocks new and protected access until restoration",
+        "accounts": [
+          "account-assigned-administrator"
+        ],
+        "provider_outcomes": [
+          "provider-hosted-sign-in-opened",
+          "provider-success-assigned-administrator"
+        ],
+        "dependency_states": [
+          "session-store-unavailable",
+          "session-store-restored"
+        ],
+        "application_outcomes": [
+          "outcome-incomplete-sign-in-retry",
+          "outcome-protected-data-unavailable",
+          "outcome-shared-home"
+        ]
+      }
+    ]
+  }
+}
